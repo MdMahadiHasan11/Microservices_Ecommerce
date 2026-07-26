@@ -27,7 +27,7 @@ app.use(express.urlencoded({ extended: true }));
 // Root route
 app.get("/", (req: Request, res: Response) => {
   res.send({
-    message: "API Gateway Server is running..",
+    message: "API Gateway Server is running",
     environment: config.env,
     uptime: process.uptime().toFixed(2) + " sec",
     timeStamp: new Date().toISOString(),

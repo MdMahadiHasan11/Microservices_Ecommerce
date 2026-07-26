@@ -45,7 +45,7 @@ export const createHandler = (
         params: req.query,
         headers,
         timeout: 5000, // ⏱️ prevent hanging
-        validateStatus: () => true, // ❗ handle all status manually
+        validateStatus: () => true,
       };
 
       const response = await axios(config);
@@ -73,7 +73,7 @@ export const getMiddlewares = (names: string[]) => {
 
 export const configureRoutes = (router: IRouter, config: any) => {
   console.log("🚀 Starting API Gateway Route Configuration...");
- 
+
   Object.entries(config.services).forEach(
     ([serviceName, service]: [string, any]) => {
       const hostName = service.url;
@@ -89,11 +89,10 @@ export const configureRoutes = (router: IRouter, config: any) => {
             return;
           }
 
-          
           const handler = createHandler(hostName, route.path, method);
           const middleware = getMiddlewares(route.middlewares);
 
-          router[method](route.path, ...middleware , handler);
+          router[method](route.path, ...middleware, handler);
           // handler
           console.log(
             `✅ ${method.toUpperCase()} ${route.path} → ${serviceName}`,

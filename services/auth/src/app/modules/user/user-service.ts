@@ -57,9 +57,6 @@ const createUser = async (req: Request) => {
     });
   });
 
-  // 🌐 Step 4: External Service Call (isolated)
-  console.log(config.user_service_url);
-
   try {
     const response = await axios.post(
       `${config.user_service_url}/user/create-user`,

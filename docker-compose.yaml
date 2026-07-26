@@ -1,4 +1,10 @@
+version: "3.8"
+
 services:
+  # ==========================================
+  # Database & Middleware Infrastructure
+  # ==========================================
+
   postgres:
     image: postgres:13
     container_name: postgres
@@ -10,11 +16,11 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready", "-U", "postgres"]
-      interval: 30s
-      timeout: 30s
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
       retries: 5
 
   pgadmin:
@@ -27,38 +33,235 @@ services:
     ports:
       - "5050:80"
       - "5051:443"
+    depends_on:
+      - postgres
 
-  # ✅ FIX: moved inside services
   mailhog:
     image: mailhog/mailhog
     container_name: mailhog
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "1025:1025" # SMTP Port
+      - "8025:8025" # Web UI Port
     volumes:
-      - mailhog:/var/lib/mailhog
+      - mailhog_data:/var/lib/mailhog
 
   redis-stack:
     image: redis/redis-stack:latest
+    container_name: redis-stack
     ports:
-      - "6379:6379"
-      - "8008:8001"
+      - "6380:6379" # Local Port: 6380
+      - "8009:8001" # Local Port: 8009
     volumes:
-      - redis-stack:/var/lib/redis-stack
+      - redis_data:/var/lib/redis-stack
     environment:
       - REDIS_ARGS=--save 900 1
 
   rabbitmq:
     image: rabbitmq:3.8-management
+    container_name: rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "5673:5672" # Local Port: 5673
+      - "15672:15672" # Management Dashboard Port
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-# ✅ volumes must be top-level (this is correct)
+  # ==========================================
+  # Microservices
+  # ==========================================
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: api-gateway
+    ports:
+      - "8010:8010"
+    working_dir: /app/api-gateway
+    environment:
+      - PORT=8010
+      - CHOKIDAR_USEPOLLING=true # Windows-Docker Instant Sync-এর জন্য বাধ্যতামূলক
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./api-gateway:/app/api-gateway
+      - /app/node_modules
+      - /app/api-gateway/node_modules
+    command: pnpm dev
+    env_file:
+      - ./api-gateway/.env
+
+  user-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/user
+    ports:
+      - "4004:4004"
+    working_dir: /app/services/user
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/user:/app/services/user
+      - /app/node_modules
+      - /app/services/user/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/user/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/auth
+    ports:
+      - "4003:4003"
+    working_dir: /app/services/auth
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/auth:/app/services/auth
+      - /app/node_modules
+      - /app/services/auth/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/auth/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/cart
+    ports:
+      - "4006:4006"
+    working_dir: /app/services/cart
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/cart:/app/services/cart
+      - /app/node_modules
+      - /app/services/cart/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/cart/.env
+    depends_on:
+      - redis-stack
+
+  email-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/email
+    ports:
+      - "4005:4005"
+    working_dir: /app/services/email
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/email:/app/services/email
+      - /app/node_modules
+      - /app/services/email/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/email/.env
+    depends_on:
+      - mailhog
+      - rabbitmq
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/inventory
+    ports:
+      - "4002:4002"
+    working_dir: /app/services/inventory
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/inventory:/app/services/inventory
+      - /app/node_modules
+      - /app/services/inventory/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/inventory/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/order
+    ports:
+      - "4007:4007"
+    working_dir: /app/services/order
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/order:/app/services/order
+      - /app/node_modules
+      - /app/services/order/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/order/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  product-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: services/product
+    ports:
+      - "4001:4001"
+    working_dir: /app/services/product
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ./services/product:/app/services/product
+      - /app/node_modules
+      - /app/services/product/node_modules
+    command: pnpm dev
+    env_file:
+      - ./services/product/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+# ==========================================
+# Named Volumes
+# ==========================================
 volumes:
-  postgres:
-  mailhog:
-  redis-stack:
+  postgres_data:
+  mailhog_data:
+  redis_data:
   rabbitmq_data:

@@ -5,13 +5,9 @@ import config from "./config";
 let server: Server | undefined;
 const port = process.env.PORT || config.port;
 
-
 async function bootstrap() {
   try {
     console.log("🚀 Starting application...");
-
-    // এখানে কোনো ডাটাবেস বা সিডিং নেই
-
     server = app.listen(port, () => {
       console.log(`✅ Server is running on: http://localhost:${port}`);
     });
@@ -21,7 +17,6 @@ async function bootstrap() {
   }
 }
 
-// Graceful Shutdown (সুন্দর করে সার্ভার বন্ধ করা)
 const gracefulShutdown = (signal: string) => async () => {
   console.log(`\n${signal} received → Starting graceful shutdown...`);
 
@@ -51,11 +46,9 @@ const gracefulShutdown = (signal: string) => async () => {
   }
 };
 
-// সার্ভার বন্ধ করার সিগন্যাল
 process.on("SIGTERM", gracefulShutdown("SIGTERM"));
 process.on("SIGINT", gracefulShutdown("SIGINT"));
 
-// এরর হ্যান্ডলার
 process.on("unhandledRejection", (reason, promise) => {
   console.error("Unhandled Rejection at:", promise, "reason:", reason);
   gracefulShutdown("unhandledRejection")();
@@ -66,5 +59,4 @@ process.on("uncaughtException", (err) => {
   gracefulShutdown("uncaughtException")();
 });
 
-// অ্যাপ্লিকেশন শুরু করা
 bootstrap();
